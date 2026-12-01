@@ -7,7 +7,12 @@ import NavBar from '../components/layout/NavBar.vue'
 import backgroundImage from '../assets/images/background.png'
 import giftGroupImage from '../assets/images/Group.png'
 import spinWheelAnimation from '../assets/animations/spin-wheel.json'
-import { getTerminalLotteryErrorTitle } from '../constants/errorCode'
+import FriendRequiredCard from '../components/FriendRequiredCard.vue'
+import {
+  getFriendErrorDisplay,
+  getTerminalLotteryErrorTitle,
+  isFriendRequiredCode,
+} from '../constants/errorCode'
 import pointActivityService from '../services/pointActivityService'
 import { useUserStore } from '../stores/userStore'
 import { formatDrawPrizeTitle } from '../utils/rewardDisplay'
@@ -202,9 +207,15 @@ const resultTitle = computed(() => {
   return '抽獎完成'
 })
 
+const friendError = computed(() => getFriendErrorDisplay(drawErrorCode.value))
+const isFriendRequired = computed(() => isFriendRequiredCode(drawErrorCode.value))
+const drawFailMessage = computed(
+  () => friendError.value?.message || drawErrorMessage.value || '抽獎失敗，請稍後再試',
+)
+
 const drawResultTitle = computed(() => {
   if (drawStatus.value === 'success') return resultTitle.value
-  return getTerminalLotteryErrorTitle(drawErrorCode.value) || resultTitle.value
+  return friendError.value?.title || getTerminalLotteryErrorTitle(drawErrorCode.value) || resultTitle.value
 })
 
 const resultChipText = computed(() => {
@@ -212,7 +223,7 @@ const resultChipText = computed(() => {
     return `已扣除 ${drawCost.value} 點，剩餘 ${currentPoints.value} 點`
   }
 
-  return drawErrorMessage.value || '抽獎失敗，請稍後再試'
+  return drawFailMessage.value
 })
 
 const resetMyCouponUrl = () => {
@@ -574,13 +585,15 @@ onBeforeUnmount(() => {
         </p>
       </article>
 
+      <FriendRequiredCard v-else-if="isFriendRequired" class="mt-10" />
+
       <article
         v-else
         class="mt-10 flex items-center justify-center rounded-lg border border-[#A660A3] bg-white px-6 py-8 shadow-[0_0_6px_rgba(0,0,0,0.10)]"
         style="border-width: 0.2px"
       >
         <p class="text-center text-sm font-medium leading-4 text-[#757575]">
-          {{ drawErrorMessage || '抽獎失敗，請稍後再試' }}
+          {{ drawFailMessage }}
         </p>
       </article>
 

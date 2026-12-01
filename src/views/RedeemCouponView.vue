@@ -5,6 +5,8 @@ import { storeToRefs } from 'pinia'
 import NavBar from '../components/layout/NavBar.vue'
 import backgroundImage from '../assets/images/background.png'
 import barcodeScanImage from '../assets/images/barcode-scan.png'
+import FriendRequiredCard from '../components/FriendRequiredCard.vue'
+import { getFriendErrorDisplay, isFriendRequiredCode } from '../constants/errorCode'
 import pointActivityService from '../services/pointActivityService'
 import { useUserStore } from '../stores/userStore'
 
@@ -17,6 +19,7 @@ const loading = ref(true)
 const redeeming = ref(false)
 const errorMessage = ref('')
 const redeemErrorMessage = ref('')
+const redeemErrorCode = ref('')
 const redeemStatus = ref('idle')
 const coupon = ref(null)
 const myCouponUrl = ref('')
@@ -67,7 +70,12 @@ const parsePoints = (value) => {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-const statusTitle = computed(() => (redeemStatus.value === 'success' ? '兌換成功' : '兌換失敗'))
+const friendError = computed(() => getFriendErrorDisplay(redeemErrorCode.value))
+const isFriendRequired = computed(() => isFriendRequiredCode(redeemErrorCode.value))
+const statusTitle = computed(() => {
+  if (redeemStatus.value === 'success') return '兌換成功'
+  return friendError.value?.title || '兌換失敗'
+})
 const statusChipText = computed(() =>
   redeemStatus.value === 'success'
     ? `已扣除 ${costPoints.value} 點`
@@ -83,6 +91,8 @@ const formatDate = (value) => {
 }
 
 const toFriendlyRedeemErrorMessage = (error) => {
+  const friendErrorDisplay = getFriendErrorDisplay(error?.code)
+  if (friendErrorDisplay) return friendErrorDisplay.message
   const rawMessage = String(error?.message || '')
   if (rawMessage.includes('liffId is necessary for liff.init')) {
     return 'LIFF 尚未初始化完成，請稍後再試'
@@ -164,6 +174,7 @@ const handleConfirmRedeem = async () => {
 
   redeeming.value = true
   redeemErrorMessage.value = ''
+  redeemErrorCode.value = ''
 
   try {
     await pointActivityService.redeemCoupon(activityId.value, {
@@ -178,6 +189,7 @@ const handleConfirmRedeem = async () => {
     }
   } catch (error) {
     redeemStatus.value = 'fail'
+    redeemErrorCode.value = error?.code || ''
     redeemErrorMessage.value = toFriendlyRedeemErrorMessage(error)
   } finally {
     redeeming.value = false
@@ -311,6 +323,8 @@ watch(
           {{ myCouponUrlError }}
         </p>
       </article>
+
+      <FriendRequiredCard v-else-if="isFriendRequired" class="mt-10" />
 
       <article
         v-else

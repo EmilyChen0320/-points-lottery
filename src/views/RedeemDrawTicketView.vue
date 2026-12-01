@@ -5,7 +5,12 @@ import { storeToRefs } from 'pinia'
 import NavBar from '../components/layout/NavBar.vue'
 import backgroundImage from '../assets/images/background.png'
 import barcodeScanImage from '../assets/images/barcode-scan.png'
-import { getTerminalLotteryErrorTitle } from '../constants/errorCode'
+import FriendRequiredCard from '../components/FriendRequiredCard.vue'
+import {
+  getFriendErrorDisplay,
+  getTerminalLotteryErrorTitle,
+  isFriendRequiredCode,
+} from '../constants/errorCode'
 import pointActivityService from '../services/pointActivityService'
 import { useUserStore } from '../stores/userStore'
 
@@ -47,16 +52,18 @@ const redeemButtonDisabled = computed(
   () => redeeming.value || !hasEnoughPoints.value || !hasRemainingEntries.value,
 )
 const drawAtText = computed(() => formatDateTime(lottery.value?.draw_at))
+const friendError = computed(() => getFriendErrorDisplay(redeemErrorCode.value))
+const isFriendRequired = computed(() => isFriendRequiredCode(redeemErrorCode.value))
 const statusTitle = computed(() => {
   if (redeemStatus.value === 'success') return '抽獎券取得成功'
-  return getTerminalLotteryErrorTitle(redeemErrorCode.value) || '兌換失敗'
+  return friendError.value?.title || getTerminalLotteryErrorTitle(redeemErrorCode.value) || '兌換失敗'
 })
 const statusChipText = computed(() => {
   if (redeemStatus.value === 'success') {
     return `已扣除 ${pointsRequired.value} 點，剩餘 ${currentPoints.value} 點`
   }
 
-  return redeemErrorMessage.value || '兌換抽獎券失敗，請稍後再試'
+  return friendError.value?.message || redeemErrorMessage.value || '兌換抽獎券失敗，請稍後再試'
 })
 
 const formatDateTime = (value) => {
@@ -260,6 +267,8 @@ onMounted(fetchLotteryInfo)
           <p class="mt-1 text-xs text-[#A660A3]">開獎：{{ drawAtText }}</p>
         </div>
       </article>
+
+      <FriendRequiredCard v-else-if="isFriendRequired" class="mt-10" />
 
       <article
         v-else

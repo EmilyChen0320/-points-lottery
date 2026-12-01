@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NavBar from '../components/layout/NavBar.vue'
+import FriendRequiredCard from '../components/FriendRequiredCard.vue'
+import { getFriendErrorDisplay, isFriendRequiredCode } from '../constants/errorCode'
 
 const route = useRoute()
 const router = useRouter()
@@ -9,15 +11,23 @@ const router = useRouter()
 const status = computed(() => String(route.query.status ?? 'failed'))
 const isSuccess = computed(() => status.value === 'success')
 const isOutOfRange = computed(() => status.value === 'out-of-range')
+const errorCode = computed(() => String(route.query.code ?? ''))
+const friendError = computed(() => (isSuccess.value ? null : getFriendErrorDisplay(errorCode.value)))
+const isFriendRequired = computed(() => !isSuccess.value && isFriendRequiredCode(errorCode.value))
 const distanceText = computed(() => {
   const distance = Number(route.query.distance)
   if (!Number.isFinite(distance)) return '請靠近打卡點再試一次'
   return `距離打卡點 ${Math.round(distance)} 公尺`
 })
-const resultMessage = computed(() => String(route.query.message || (isSuccess.value ? '感謝您的參與' : '請靠近打卡點再試一次')))
+const resultMessage = computed(
+  () =>
+    friendError.value?.message ||
+    String(route.query.message || (isSuccess.value ? '感謝您的參與' : '請靠近打卡點再試一次')),
+)
 const nextAvailableTime = computed(() => String(route.query.next_available_time || ''))
 const resultTitle = computed(() => {
   if (isSuccess.value) return '集點成功!'
+  if (friendError.value) return friendError.value.title
   if (isOutOfRange.value) return '不在打卡範圍內'
   return '打卡失敗'
 })
@@ -70,12 +80,14 @@ const goBackToList = () => {
           </template>
         </div>
 
+        <FriendRequiredCard v-if="isFriendRequired" class="mt-8 w-full" />
+
         <button
           type="button"
           class="mt-8 h-12 w-full rounded-[8px] bg-white/85 text-[15px] font-medium text-[#757575]"
           @click="goBackToList"
         >
-          {{ isSuccess ? '返回打卡列表' : '重新偵測位置' }}
+          {{ isSuccess || friendError ? '返回打卡列表' : '重新偵測位置' }}
         </button>
       </section>
     </section>

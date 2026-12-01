@@ -266,6 +266,7 @@ const submitCheckIn = async (spot) => {
     console.error('打卡失敗:', error)
     goResult({
       status: 'failed',
+      code: error?.code || '',
       distance: spot.distance ?? '',
       message: error?.message || '打卡失敗',
     })
