@@ -17,6 +17,11 @@ import pointActivityService from '../services/pointActivityService'
 import { useUserStore } from '../stores/userStore'
 import { formatDrawPrizeTitle } from '../utils/rewardDisplay'
 import { shouldShowLotteryProbability } from '../utils/lotteryDisplay'
+import {
+  formatInsufficientPointsMessage,
+  getDrawResultTitle,
+  getPointsShortage,
+} from '../utils/luckyWheel'
 
 const router = useRouter()
 const route = useRoute()
@@ -200,12 +205,14 @@ const onDrawPrizeImageError = () => {
   drawPrizeImageError.value = true
 }
 
-const resultTitle = computed(() => {
-  if (drawStatus.value !== 'success') return '抽獎失敗'
-  if (isDrawWon.value) return '恭喜中獎'
-  if (isDrawLost.value) return '銘謝惠顧'
-  return '抽獎完成'
-})
+const resultTitle = computed(() =>
+  getDrawResultTitle({
+    drawStatus: drawStatus.value,
+    isWon: isDrawWon.value,
+    isLost: isDrawLost.value,
+    isConsolation: drawIsConsolation.value,
+  }),
+)
 
 const friendError = computed(() => getFriendErrorDisplay(drawErrorCode.value))
 const isFriendRequired = computed(() => isFriendRequiredCode(drawErrorCode.value))
@@ -273,9 +280,18 @@ const hasRemainingEntries = computed(
 const remainingCountText = computed(() =>
   isUnlimitedDailyEntries.value ? '今日不限次數' : `今日剩餘 ${remainingCount.value} 次`,
 )
-const drawButtonDisabled = computed(
-  () => drawing.value || !hasEnoughPoints.value || !hasRemainingEntries.value,
+const canDraw = computed(() => hasEnoughPoints.value && hasRemainingEntries.value)
+const drawButtonDisabled = computed(() => drawing.value || !canDraw.value)
+const pointsShortage = computed(() => getPointsShortage(currentPoints.value, drawCost.value))
+const insufficientPointsMessage = computed(() =>
+  formatInsufficientPointsMessage(currentPoints.value, drawCost.value),
 )
+const drawButtonText = computed(() => {
+  if (drawing.value) return '抽獎中...'
+  if (!hasEnoughPoints.value) return '點數不足，無法抽獎'
+  if (!hasRemainingEntries.value) return '今日抽獎次數已用完'
+  return `抽獎（消耗 ${drawCost.value} 點）`
+})
 
 const formatProbability = (value) => {
   const numericValue = Number(value ?? 0)
@@ -324,13 +340,26 @@ const initWheelAnimation = () => {
     container: wheelContainer.value,
     renderer: 'svg',
     loop: true,
-    autoplay: true,
+    autoplay: false,
     animationData: getSanitizedSpinWheelAnimation(),
   })
 
   wheelContainer.value.style.background = 'transparent'
   wheelAnimationReady.value = true
+  syncWheelAnimation()
 }
+
+// 不能抽獎時停住轉盤，避免會員以為正在抽獎或頁面卡住
+const syncWheelAnimation = () => {
+  if (!animationInstance) return
+  if (canDraw.value) {
+    animationInstance.play()
+  } else {
+    animationInstance.goToAndStop(0, true)
+  }
+}
+
+watch(canDraw, syncWheelAnimation)
 
 const destroyWheelAnimation = () => {
   if (animationInstance) {
@@ -351,7 +380,7 @@ const handleDraw = async () => {
 
   if (!hasEnoughPoints.value) {
     drawStatus.value = 'fail'
-    drawErrorMessage.value = `點數不足：需要 ${drawCost.value} 點，目前 ${currentPoints.value} 點`
+    drawErrorMessage.value = insufficientPointsMessage.value
     return
   }
 
@@ -462,11 +491,16 @@ onBeforeUnmount(() => {
 
     <section v-else-if="drawStatus === 'idle'" class="px-4 pb-6 pt-8">
       <div class="flex flex-col items-center">
-        <p class="text-[14px] font-medium text-white">{{ remainingCountText }}</p>
+        <p class="text-[14px] font-medium text-white">
+          我的點數 <span class="text-[20px] font-bold">{{ currentPoints }}</span> 點
+          <span class="mx-1 opacity-60">|</span>
+          {{ remainingCountText }}
+        </p>
         <div class="relative mt-3 flex h-[250px] w-[250px] items-center justify-center">
           <div
             ref="wheelContainer"
-            class="relative z-10 h-[220px] w-[220px] overflow-hidden rounded-full [&_svg]:h-full [&_svg]:w-full [&_svg]:!bg-transparent"
+            class="relative z-10 h-[220px] w-[220px] overflow-hidden rounded-full transition [&_svg]:h-full [&_svg]:w-full [&_svg]:!bg-transparent"
+            :class="{ 'opacity-50 grayscale': !canDraw }"
           ></div>
           <div
             v-if="!wheelAnimationReady"
@@ -483,8 +517,27 @@ onBeforeUnmount(() => {
         :disabled="drawButtonDisabled"
         @click="handleDraw"
       >
-        {{ drawing ? '抽獎中...' : `抽獎（消耗 ${drawCost} 點）` }}
+        {{ drawButtonText }}
       </button>
+
+      <template v-if="!hasEnoughPoints">
+        <p class="mt-3 rounded-md bg-[#fff4f4] px-3 py-2 text-center text-[14px] font-medium text-[#d35b5b]">
+          {{ insufficientPointsMessage }}，還差 {{ pointsShortage }} 點
+        </p>
+        <article class="mt-4 rounded-md bg-white px-4 py-3 shadow-[0_0_4px_rgba(0,0,0,0.12)]">
+          <h2 class="text-[17px] font-bold leading-5 text-[#495057]">如何獲得更多點數？</h2>
+          <p class="mt-2 text-[14px] leading-5 text-[#757575]">
+            回到活動首頁查看這個活動的集點方式
+          </p>
+          <button
+            type="button"
+            class="mt-3 w-full rounded-md border border-[#A660A3] bg-white py-2.5 text-[15px] font-bold text-[#A660A3]"
+            @click="backToRedeemHome"
+          >
+            前往活動首頁
+          </button>
+        </article>
+      </template>
 
       <article
         class="relative mt-6 rounded-md bg-gradient-to-b from-white to-[rgba(166,96,163,0.08)] p-4 shadow-[0_0_6px_rgba(0,0,0,0.10)]"
